@@ -1,0 +1,28 @@
+# bill4us configuration
+
+[schedule]
+# Set enabled = true to automatically post the monthly summary
+enabled = false
+day_of_month = 1
+hour = 9
+minute = 0
+timezone = "Europe/London"
+
+# Optional fixed monthly payment plans (e.g. Yorkshire Water direct debit).
+# Can still be overridden for any month via `!addbill water <amount>`.
+[fixed_bills]
+# water = 35.00
+
+# Housemates for bill splitting.
+# Weights are relative shares (equal weights = equal split).
+[[housemates]]
+name = "Alice"
+weight = 1.0
+
+[[housemates]]
+name = "Bob"
+weight = 1.0
+
+[[housemates]]
+name = "Charlie"
+weight = 1.0
