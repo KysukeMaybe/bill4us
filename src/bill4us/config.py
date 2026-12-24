@@ -4,13 +4,53 @@ from __future__ import annotations
 
 import tomllib
 from decimal import Decimal
+from enum import Enum
 from pathlib import Path
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from bill4us.models import UtilityType
+from bill4us.models import DEFAULT_PROVIDERS, UtilityType
+
+
+class UtilityMode(str, Enum):
+    """How a utility's monthly bill is obtained."""
+
+    API = "api"
+    FIXED = "fixed"
+    MANUAL = "manual"
+
+
+class UtilityConfig(BaseModel):
+    """Per-utility billing mode, provider name, and optional fixed amount."""
+
+    mode: UtilityMode = UtilityMode.MANUAL
+    provider: str = ""
+    amount: Optional[Decimal] = Field(default=None, ge=Decimal("0.00"))
+
+    @model_validator(mode="after")
+    def _validate_fixed_amount(self) -> "UtilityConfig":
+        if self.mode == UtilityMode.FIXED and self.amount is None:
+            raise ValueError("Utility with mode='fixed' must specify an 'amount'.")
+        return self
+
+
+def _default_utilities() -> dict[UtilityType, UtilityConfig]:
+    return {
+        UtilityType.ELECTRICITY: UtilityConfig(
+            mode=UtilityMode.MANUAL,
+            provider=DEFAULT_PROVIDERS[UtilityType.ELECTRICITY],
+        ),
+        UtilityType.GAS: UtilityConfig(
+            mode=UtilityMode.API,
+            provider=DEFAULT_PROVIDERS[UtilityType.GAS],
+        ),
+        UtilityType.WATER: UtilityConfig(
+            mode=UtilityMode.MANUAL,
+            provider=DEFAULT_PROVIDERS[UtilityType.WATER],
+        ),
+    }
 
 
 class HousemateConfig(BaseModel):
@@ -36,7 +76,24 @@ class AppConfig(BaseModel):
 
     schedule: ScheduleConfig = Field(default_factory=ScheduleConfig)
     housemates: list[HousemateConfig] = Field(default_factory=list)
+    utilities: dict[UtilityType, UtilityConfig] = Field(
+        default_factory=_default_utilities
+    )
     fixed_bills: dict[UtilityType, Decimal] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _merge_defaults_and_legacy_fixed(self) -> "AppConfig":
+        merged = _default_utilities()
+        merged.update(self.utilities)
+        for utility, amount in self.fixed_bills.items():
+            if utility not in self.utilities:
+                merged[utility] = UtilityConfig(
+                    mode=UtilityMode.FIXED,
+                    provider=DEFAULT_PROVIDERS[utility],
+                    amount=amount,
+                )
+        self.utilities = merged
+        return self
 
 
 class Settings(BaseSettings):
@@ -73,7 +130,7 @@ class Settings(BaseSettings):
 
 
 def load_app_config(path: str | Path) -> AppConfig:
-    """Load housemate and schedule configuration from a TOML file."""
+    """Load housemate, utility, and schedule configuration from a TOML file."""
     config_path = Path(path)
     if not config_path.exists():
         return AppConfig()

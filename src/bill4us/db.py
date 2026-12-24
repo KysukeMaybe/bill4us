@@ -55,6 +55,17 @@ class BillRepository:
                 )
                 """
             )
+            self._conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS absences (
+                    housemate TEXT NOT NULL,
+                    period TEXT NOT NULL,
+                    days_away INTEGER NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY (housemate, period)
+                )
+                """
+            )
 
     def upsert_bill(self, bill: BillRecord) -> None:
         """Insert or update a bill for a given utility and period."""
@@ -103,6 +114,18 @@ class BillRepository:
             for row in rows
         ]
 
+    def get_period_totals_before(self, period: str) -> dict[str, Decimal]:
+        """Return total GBP billed per earlier YYYY-MM period (period < target)."""
+        rows = self._conn.execute(
+            "SELECT period, amount_gbp FROM bills WHERE period < ? ORDER BY period",
+            (period,),
+        ).fetchall()
+        totals: dict[str, Decimal] = {}
+        for row in rows:
+            p = row["period"]
+            totals[p] = totals.get(p, Decimal("0.00")) + Decimal(row["amount_gbp"])
+        return totals
+
     def mark_period_posted(self, period: str, posted_at: str) -> None:
         """Record that a period summary was posted to the group."""
         with self._conn:
@@ -147,6 +170,36 @@ class BillRepository:
         return {
             UtilityType(row["utility"]): Decimal(row["amount_gbp"]) for row in rows
         }
+
+    def set_absence(
+        self, housemate: str, period: str, days_away: int, updated_at: str
+    ) -> None:
+        """Persist or clear (when days_away == 0) a housemate's days away for a period."""
+        with self._conn:
+            if days_away == 0:
+                self._conn.execute(
+                    "DELETE FROM absences WHERE housemate = ? AND period = ?",
+                    (housemate, period),
+                )
+            else:
+                self._conn.execute(
+                    """
+                    INSERT INTO absences (housemate, period, days_away, updated_at)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(housemate, period) DO UPDATE SET
+                        days_away = excluded.days_away,
+                        updated_at = excluded.updated_at
+                    """,
+                    (housemate, period, days_away, updated_at),
+                )
+
+    def get_absences_for_period(self, period: str) -> dict[str, int]:
+        """Return {housemate_name: days_away} for a YYYY-MM period."""
+        rows = self._conn.execute(
+            "SELECT housemate, days_away FROM absences WHERE period = ?",
+            (period,),
+        ).fetchall()
+        return {row["housemate"]: int(row["days_away"]) for row in rows}
 
     def close(self) -> None:
         """Close the SQLite connection."""

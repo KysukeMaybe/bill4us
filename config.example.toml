@@ -8,16 +8,27 @@ hour = 9
 minute = 0
 timezone = "Europe/London"
 
-# Optional fixed monthly payment plans (e.g. Yorkshire Water direct debit).
-# Can still be overridden for any month via `!addbill water <amount>`.
-[fixed_bills]
-# water = 35.00
+# Per-utility billing mode: "api" | "fixed" | "manual"
+[utilities.electricity]
+mode = "manual"
+provider = "ScottishPower"
+
+[utilities.gas]
+mode = "api"
+provider = "Octopus Energy"
+
+[utilities.water]
+mode = "fixed"
+provider = "Yorkshire Water"
+amount = 35.00
 
 # Housemates for bill splitting.
 # Weights are relative shares (equal weights = equal split).
+# Set cover_surplus = true on one person to absorb rounding pennies.
 [[housemates]]
 name = "Alice"
 weight = 1.0
+cover_surplus = true
 
 [[housemates]]
 name = "Bob"

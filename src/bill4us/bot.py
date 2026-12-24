@@ -28,6 +28,7 @@ _PERIOD_RE = re.compile(r"^\d{4}-\d{2}$")
 HELP_TEXT = (
     "🤖 *bill4us Commands*\n"
     "• `!addbill <electricity|gas|water> <amount> [YYYY-MM]` — Log/update a bill\n"
+    "• `!away <name> <days> [YYYY-MM]` — Log days away for electricity split (0 clears)\n"
     "• `!preview [YYYY-MM]` — Preview this month's bill summary\n"
     "• `!sendbills [YYYY-MM]` — Post the bill summary to the group chat\n"
     "• `!groups` — List joined WhatsApp groups and their JIDs\n"
@@ -167,6 +168,8 @@ class Bill4UsBot:
             client.reply_message("\n".join(lines), message)
         elif cmd == "!addbill":
             self._cmd_addbill(client, message, parts[1:])
+        elif cmd == "!away":
+            self._cmd_away(client, message, parts[1:])
         elif cmd == "!preview":
             period = parts[1] if len(parts) > 1 and _PERIOD_RE.match(parts[1]) else current_period()
             summary = asyncio.run(self.service.build_summary_message(period=period, refresh=True))
@@ -214,6 +217,53 @@ class Bill4UsBot:
             f"✅ Saved *{bill.utility.value.title()}* ({bill.provider}) for *{bill.period}*: *£{bill.amount_gbp:.2f}*",
             message,
         )
+
+    def _cmd_away(self, client: NewClient, message: MessageEv, args: list[str]) -> None:
+        if len(args) < 2:
+            client.reply_message(
+                "Usage: `!away <name> <days> [YYYY-MM]`",
+                message,
+            )
+            return
+
+        name = args[0]
+        try:
+            days = int(args[1])
+        except ValueError:
+            client.reply_message(
+                "Invalid days. Example: `!away Bob 3`",
+                message,
+            )
+            return
+
+        if len(args) > 2:
+            if not _PERIOD_RE.match(args[2]):
+                client.reply_message(
+                    "Invalid period. Use `YYYY-MM` (e.g. `!away Bob 3 2026-11`).",
+                    message,
+                )
+                return
+            period = args[2]
+        else:
+            period = current_period()
+        try:
+            canonical, target_period, saved_days = self.service.set_absence(
+                housemate_name=name, days_away=days, period=period
+            )
+        except ValueError as exc:
+            client.reply_message(f"⚠️ {exc}", message)
+            return
+
+        if saved_days == 0:
+            client.reply_message(
+                f"✅ Cleared absence for *{canonical}* in *{target_period}*.",
+                message,
+            )
+        else:
+            client.reply_message(
+                f"✅ Saved *{canonical}* away for *{saved_days} day(s)* in *{target_period}* (electricity split).",
+                message,
+            )
 
     def _handle_pdf_upload(self, client: NewClient, message: MessageEv) -> None:
         try:
