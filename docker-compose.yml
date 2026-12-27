@@ -1,7 +1,6 @@
 services:
   bill4us:
-    # Replace with your GitHub username/repo once created (or set GITHUB_REPO in .env)
-    image: ghcr.io/${GITHUB_REPO:-your-username/bill4us}:latest
+    image: ghcr.io/KysukeMaybe/bill4us:latest
     # Uncomment `build: .` to build locally instead of pulling from ghcr.io
     # build: .
     container_name: bill4us
