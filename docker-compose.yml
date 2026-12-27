@@ -1,6 +1,6 @@
 services:
   bill4us:
-    image: ghcr.io/KysukeMaybe/bill4us:latest
+    image: ghcr.io/kysukemaybe/bill4us:latest
     # Uncomment `build: .` to build locally instead of pulling from ghcr.io
     # build: .
     container_name: bill4us
